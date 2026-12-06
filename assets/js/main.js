@@ -442,4 +442,213 @@
     }
   });
 
+  /**
+   * On-Demand Research Publications Gallery Modal
+   */
+  const researchPapers = [
+    {
+      category: 'systems',
+      title: 'QuiCK: A Queuing System in CloudKit',
+      venue: 'SIGMOD, 2021',
+      award: '',
+      color: 'blue',
+      icon: 'bx bx-add-to-queue',
+      pdf: 'assets/docs/QuiCK.pdf',
+      paragraphs: [
+        "As part of my work in the ACS Applied Research Team, I was the TL of QuiCK - a queuing system built for managing asynchronous tasks in CloudKit, Apple's storage backend service.",
+        "It was a great experience working on QuiCK and bringing it from idea to production at scale."
+      ],
+      extraLinks: [
+        { label: 'Watch Presentation', url: 'https://www.youtube.com/watch?v=I9mNENkZT90', icon: 'bi bi-play-circle' }
+      ]
+    },
+    {
+      category: 'theory',
+      title: 'FairLedger: A Fair Blockchain Protocol for Financial Institutions',
+      venue: 'OPODIS, 2019',
+      award: 'Best Paper Award',
+      color: 'orange',
+      icon: 'bi bi-bank',
+      pdf: 'assets/docs/FairLedger.pdf',
+      paragraphs: [
+        "Working closely with Sasha (Alexander) on this was a fantastic journey. Back in the days when blockchain (i.e., a shared distributed history) was the fastest emerging topic in the neighborhood, we asked what it would take for selfish players to run such a protocol fairly.",
+        "Our answer was this work."
+      ],
+      extraLinks: []
+    },
+    {
+      category: 'theory',
+      title: 'Composing Ordered Sequential Consistency',
+      venue: 'Inf. Process. Lett., 2017',
+      award: '',
+      color: 'pink',
+      icon: 'bi bi-bricks',
+      pdf: 'assets/docs/composing-ipl.pdf',
+      paragraphs: [
+        'While taking a small break to sleep while working hard on the proof for our "Modular Composition of Coordination Services" paper, I remember not letting go of thoughts about possible execution histories. Then, out of nowhere, I realized I could generalize two known correctness criteria under one definition (linearizability and sequential consistency) and prove the composition of that new abstraction.',
+        "It was a small win, but my favorite one in my Ph.D."
+      ],
+      extraLinks: []
+    },
+    {
+      category: 'systems',
+      title: 'Slicer: Auto-Sharding for Datacenter Applications',
+      venue: 'OSDI, 2016',
+      award: '',
+      color: 'yellow',
+      icon: 'bx bx-map',
+      pdf: 'assets/docs/Slicer.pdf',
+      paragraphs: [
+        "On my first internship at Google, I received a task to design a new load-balancing algorithm for Slicer - Google's internal Sharding-As-A-Service system, replacing an existing variant of consistent hashing in use.",
+        "We designed a generic algorithm that we named \u201cWeighted Moves\u201d - the idea was to evaluate a few types of small load changes iteratively (i.e., \u201cmoves\u201d) with respect to a user-defined cost function and to make progress as long as there's an allowance for them."
+      ],
+      extraLinks: []
+    },
+    {
+      category: 'systems',
+      title: 'Modular Composition of Coordination Services',
+      venue: 'USENIX ATC, 2016',
+      award: '',
+      color: 'red',
+      icon: 'bx bxs-cat',
+      pdf: 'assets/docs/ZooNet.pdf',
+      paragraphs: [
+        "I received this project during my internship at Yahoo! Research. The initial goal was to design and implement a way to work with multiple instances of ZooKeeper while maintaining the semantics.",
+        "I started by examining ZooKeeper and learning its internals. Then, we identified possible improvements in ZooKeeper's performance and contributed them to the project along with a system test that generates corresponding workloads.",
+        "For the construction of multiple instances, we proposed the modular composition approach, a client-side solution that I really liked."
+      ],
+      extraLinks: [
+        { label: 'Presentation Slides', url: 'assets/docs/atc16_slides_lev-ari.pdf', icon: 'bi bi-easel' }
+      ]
+    },
+    {
+      category: 'theory',
+      title: 'On Correctness of Data Structures under Reads-Write Concurrency',
+      venue: 'DISC, 2014',
+      award: '',
+      color: 'teal',
+      icon: 'bx bxs-share-alt',
+      pdf: 'assets/docs/On_Correctness_of_Data_Structures_under_Reads-Write_Concurrency.pdf',
+      paragraphs: [
+        "This is the first scientific paper I wrote. I remember how amazed I was by how much time it takes to squeeze the essence of what you're trying to say to present your findings concisely."
+      ],
+      extraLinks: []
+    }
+  ];
+
+  const papersModal = select('#papers-gallery-modal');
+  const papersModalGrid = select('#papers-modal-grid');
+  const papersModalScroll = select('#papers-modal-scroll');
+  const papersModalCount = select('#papers-modal-count');
+  const papersFilterBtns = select('.papers-filter-btn', true);
+
+  const escapeHtml = (str) => str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+  const renderPapersModalItems = (filter) => {
+    if (!papersModalGrid) return;
+    const filtered = filter === 'all'
+      ? researchPapers
+      : researchPapers.filter(paper => paper.category === filter);
+
+    if (papersModalCount) {
+      papersModalCount.textContent = filtered.length + (filtered.length === 1 ? ' Paper' : ' Papers');
+    }
+
+    papersFilterBtns.forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-papers-filter') === filter);
+    });
+
+    papersModalGrid.innerHTML = filtered.map(paper => {
+      const awardHtml = paper.award
+        ? '<span class="paper-award-badge"><i class="bi bi-trophy-fill"></i> ' + escapeHtml(paper.award) + '</span>'
+        : '';
+      const paragraphsHtml = paper.paragraphs
+        .map(p => '<p>' + escapeHtml(p) + '</p>')
+        .join('');
+      const extraLinksHtml = paper.extraLinks
+        .map(link => (
+          '<a href="' + link.url + '" target="_blank" rel="noopener noreferrer" class="paper-action-btn paper-action-secondary">' +
+            '<i class="' + link.icon + '"></i> ' + escapeHtml(link.label) +
+          '</a>'
+        ))
+        .join('');
+
+      return (
+        '<article class="paper-modal-card paper-card-' + paper.color + '">' +
+          '<div class="paper-modal-card-top">' +
+            '<a href="' + paper.pdf + '" target="_blank" rel="noopener noreferrer" class="paper-modal-icon" aria-label="Open PDF for ' + escapeHtml(paper.title) + '">' +
+              '<i class="' + paper.icon + '"></i>' +
+            '</a>' +
+            '<div class="paper-modal-badges">' +
+              '<span class="paper-venue-badge">' + escapeHtml(paper.venue) + '</span>' +
+              awardHtml +
+            '</div>' +
+          '</div>' +
+          '<h4><a href="' + paper.pdf + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(paper.title) + '</a></h4>' +
+          '<div class="paper-modal-desc">' + paragraphsHtml + '</div>' +
+          '<div class="paper-modal-actions">' +
+            '<a href="' + paper.pdf + '" target="_blank" rel="noopener noreferrer" class="paper-action-btn paper-action-primary">' +
+              '<i class="bi bi-file-earmark-pdf"></i> Read PDF' +
+            '</a>' +
+            extraLinksHtml +
+          '</div>' +
+        '</article>'
+      );
+    }).join('');
+
+    if (papersModalScroll) {
+      papersModalScroll.scrollTop = 0;
+    }
+  };
+
+  const openPapersModal = (filter = 'all') => {
+    if (!papersModal) return;
+    renderPapersModalItems(filter);
+    papersModal.classList.add('is-open');
+    papersModal.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+  };
+
+  const closePapersModal = () => {
+    if (!papersModal) return;
+    papersModal.classList.remove('is-open');
+    papersModal.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = '';
+  };
+
+  on('click', '[data-open-papers]', function(e) {
+    e.preventDefault();
+    const filter = this.getAttribute('data-open-papers') || 'all';
+    openPapersModal(filter);
+  }, true);
+
+  on('keydown', '.paper-collection-card[data-open-papers]', function(e) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      const filter = this.getAttribute('data-open-papers') || 'all';
+      openPapersModal(filter);
+    }
+  }, true);
+
+  on('click', '.papers-filter-btn', function(e) {
+    e.preventDefault();
+    const filter = this.getAttribute('data-papers-filter') || 'all';
+    renderPapersModalItems(filter);
+  }, true);
+
+  on('click', '[data-close-papers]', function(e) {
+    e.preventDefault();
+    closePapersModal();
+  }, true);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && papersModal && papersModal.classList.contains('is-open')) {
+      closePapersModal();
+    }
+  });
+
 })()
