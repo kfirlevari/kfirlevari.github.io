@@ -57,7 +57,6 @@
                 <li><a href="#hero" class="nav-link scrollto active"><i class="bx bx-home"></i> <span>Home</span></a></li>
                 <li><a href="#about" class="nav-link scrollto"><i class="bx bx-user"></i> <span>About</span></a></li>
                 <li><a href="#book" class="nav-link scrollto"><i class="bi bi-book"></i> <span>Book</span></a></li>
-                <li><a href="#publications" class="nav-link scrollto"><i class="bi bi-file-text"></i> <span>Papers</span></a></li>
                 <li><a href="#photography" class="nav-link scrollto"><i class="bi bi-camera"></i> <span>Photography</span></a></li>
                 <li><a href="#links" class="nav-link scrollto"><i class="bi bi-link"></i> <span>Links</span></a></li>
             </ul>
@@ -257,121 +256,6 @@
             </div>
         </section><!-- End Book Section -->
 
-        <!-- ======= Publications Section ======= -->
-        <section id="publications" class="services">
-            <div class="container" data-aos="fade-up">
-
-                <div class="section-title">
-                    <h2>Selected Research Publications</h2>
-                    <p>Distributed systems, concurrency, and large-scale cloud infrastructure&mdash;published across SIGMOD, OSDI, USENIX ATC, OPODIS, DISC, and IPL.</p>
-                </div>
-
-                <div class="row g-4 justify-content-center" data-aos="fade-up" data-aos-delay="100">
-                    <!-- Systems at Scale Card -->
-                    <div class="col-lg-6 col-md-6">
-                        <div class="paper-collection-card" data-open-papers="systems" role="button" tabindex="0" aria-label="Open Systems at Scale Publications (3 papers)">
-                            <div class="paper-collection-banner paper-banner-systems">
-                                <div class="paper-banner-icons">
-                                    <span class="paper-mini-icon icon-blue" title="QuiCK"><i class="bx bx-add-to-queue"></i></span>
-                                    <span class="paper-mini-icon icon-yellow" title="Slicer"><i class="bx bx-map"></i></span>
-                                    <span class="paper-mini-icon icon-red" title="ZooNet"><i class="bx bxs-cat"></i></span>
-                                </div>
-                                <div class="paper-banner-venues">
-                                    <span>SIGMOD &rsquo;21</span>
-                                    <span>OSDI &rsquo;16</span>
-                                    <span>USENIX ATC &rsquo;16</span>
-                                </div>
-                                <div class="paper-collection-overlay">
-                                    <span class="paper-collection-cta">
-                                        <i class="bi bi-arrows-fullscreen"></i> Open Collection
-                                    </span>
-                                </div>
-                                <span class="paper-collection-badge">
-                                    <i class="bi bi-file-earmark-text"></i> 3 Papers
-                                </span>
-                            </div>
-                            <div class="paper-collection-body">
-                                <div class="paper-collection-meta">
-                                    <h3>Systems at Scale</h3>
-                                    <p>QuiCK (Apple) &middot; Slicer (Google) &middot; ZooNet (Yahoo! Research)</p>
-                                </div>
-                                <div class="paper-collection-arrow">
-                                    <i class="bi bi-arrow-up-right"></i>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Distributed Algorithms & Theory Card -->
-                    <div class="col-lg-6 col-md-6">
-                        <div class="paper-collection-card" data-open-papers="theory" role="button" tabindex="0" aria-label="Open Distributed Algorithms and Theory Publications (3 papers)">
-                            <div class="paper-collection-banner paper-banner-theory">
-                                <div class="paper-banner-icons">
-                                    <span class="paper-mini-icon icon-orange" title="FairLedger"><i class="bi bi-bank"></i></span>
-                                    <span class="paper-mini-icon icon-pink" title="Ordered Sequential Consistency"><i class="bi bi-bricks"></i></span>
-                                    <span class="paper-mini-icon icon-teal" title="Reads-Write Concurrency"><i class="bx bxs-share-alt"></i></span>
-                                </div>
-                                <div class="paper-banner-venues">
-                                    <span>OPODIS &rsquo;19 &middot; Best Paper</span>
-                                    <span>IPL &rsquo;17</span>
-                                    <span>DISC &rsquo;14</span>
-                                </div>
-                                <div class="paper-collection-overlay">
-                                    <span class="paper-collection-cta">
-                                        <i class="bi bi-arrows-fullscreen"></i> Open Collection
-                                    </span>
-                                </div>
-                                <span class="paper-collection-badge">
-                                    <i class="bi bi-file-earmark-text"></i> 3 Papers
-                                </span>
-                            </div>
-                            <div class="paper-collection-body">
-                                <div class="paper-collection-meta">
-                                    <h3>Distributed Algorithms &amp; Theory</h3>
-                                    <p>FairLedger (Best Paper Award) &middot; Ordered Sequential Consistency &middot; Concurrent Data Structures</p>
-                                </div>
-                                <div class="paper-collection-arrow">
-                                    <i class="bi bi-arrow-up-right"></i>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="text-center mt-4 pt-2" data-aos="fade-up" data-aos-delay="150">
-                    <button type="button" class="btn-explore-all-papers" data-open-papers="all">
-                        <i class="bi bi-grid-3x3-gap"></i> Explore All Publications (6 Papers)
-                    </button>
-                </div>
-
-            </div>
-
-            <!-- On-Demand Fullscreen Papers Gallery Modal -->
-            <div id="papers-gallery-modal" class="papers-gallery-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Selected Research Publications">
-                <div class="papers-modal-backdrop" data-close-papers></div>
-                <div class="papers-modal-dialog">
-                    <div class="papers-modal-header">
-                        <div class="papers-modal-title-wrap">
-                            <h3><i class="bi bi-file-text me-2"></i>Research Publications</h3>
-                            <span id="papers-modal-count" class="papers-modal-count">6 Papers</span>
-                        </div>
-                        <div class="papers-modal-filters" role="tablist" aria-label="Filter publications by category">
-                            <button type="button" class="papers-filter-btn active" data-papers-filter="all">All <span>6</span></button>
-                            <button type="button" class="papers-filter-btn" data-papers-filter="systems">Systems <span>3</span></button>
-                            <button type="button" class="papers-filter-btn" data-papers-filter="theory">Theory <span>3</span></button>
-                        </div>
-                        <button type="button" class="papers-modal-close" data-close-papers aria-label="Close publications gallery">
-                            <i class="bi bi-x-lg"></i>
-                        </button>
-                    </div>
-                    <div class="papers-modal-body" id="papers-modal-scroll">
-                        <div id="papers-modal-grid" class="papers-modal-grid"></div>
-                    </div>
-                </div>
-            </div>
-        </section><!-- End Publications Section -->
-
-    
         <!-- ======= Photography Section ======= -->
         <section id="photography" class="portfolio section-bg">
             <div class="container" data-aos="fade-up">
