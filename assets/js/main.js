@@ -214,12 +214,14 @@
 
       let currentIndex = 0;
       let currentTitleEl = stageEl.querySelector('.wave-title');
+      let currentChars = [];
+      let currentWidth = 0;
       let outgoingTitleEl = null;
+      let outgoingChars = [];
       let rafId = null;
       let dwellTimer = null;
       let isHeroVisible = true;
       let isPageVisible = !document.hidden;
-      let isAnimating = false;
       let hasStarted = false;
 
       const clearOriginStyle = () => {
@@ -233,28 +235,29 @@
         ctx.clearRect(0, 0, canvas.width, canvas.height);
       };
 
-      const settleTitleClean = (titleEl, index) => {
+      const resetToCleanRest = (index) => {
         if (outgoingTitleEl && outgoingTitleEl.parentNode) {
           outgoingTitleEl.remove();
         }
         outgoingTitleEl = null;
+        outgoingChars = [];
 
-        // Replace with clean plain text node at rest for native kerning & crispness
         const cleanEl = document.createElement('span');
         cleanEl.className = 'wave-title is-current';
         cleanEl.setAttribute('aria-hidden', 'true');
         cleanEl.textContent = items[index];
-        if (titleEl && titleEl.parentNode) {
-          titleEl.replaceWith(cleanEl);
+        if (currentTitleEl && currentTitleEl.parentNode) {
+          currentTitleEl.replaceWith(cleanEl);
         } else {
           stageEl.insertBefore(cleanEl, srEl);
         }
         currentTitleEl = cleanEl;
+        currentChars = [];
+        currentWidth = cleanEl.offsetWidth;
         currentIndex = index;
         srEl.textContent = items[index];
         clearOriginStyle();
         clearCanvas();
-        isAnimating = false;
       };
 
       const DWELL_MS = 2000;
@@ -273,7 +276,7 @@
               currentTitleEl.style.opacity = '0';
             }
             setTimeout(() => {
-              settleTitleClean(currentTitleEl, nextIdx);
+              resetToCleanRest(nextIdx);
               if (currentTitleEl) {
                 currentTitleEl.style.opacity = '0';
                 requestAnimationFrame(() => {
@@ -290,64 +293,143 @@
       } else {
         const PULSE_DURATION = 800;
         const WAVE_DELAY = 210;
-        const EMERGE_MS = 340;
+        const POUR_MS = 330;
         const WAVE_SETTLE_MS = 280;
 
-        const scheduleNext = (delay = DWELL_MS) => {
-          clearTimeout(dwellTimer);
-          if (!isHeroVisible || !isPageVisible || isAnimating) return;
-          dwellTimer = setTimeout(() => {
-            const nextIdx = (currentIndex + 1) % items.length;
-            runWaveTransition(nextIdx, false);
-          }, delay);
-        };
+        let activeWave = null;
+        let nextWaveAt = 0;
 
-        const runWaveTransition = (nextIdx, isIntro) => {
-          if (isAnimating || !isHeroVisible || !isPageVisible) return;
-          isAnimating = true;
-          clearTimeout(dwellTimer);
+        const startWaveCycle = (nextIdx, isIntro, now) => {
+          if (!isHeroVisible || !isPageVisible) return;
 
-          // Split outgoing title into characters so each letter expands outward & blurs smoothly away like water onto a beach
-          let prevChars = [];
-          let prevWidth = 0;
+          // Clean up any older outgoing element if still mounted
+          if (outgoingTitleEl && outgoingTitleEl.parentNode) {
+            outgoingTitleEl.remove();
+          }
+          outgoingTitleEl = null;
+          outgoingChars = [];
+
+          // Seamlessly promote the currently lingering title into outgoing, preserving each letter's live state
           if (!isIntro && currentTitleEl) {
-            const prevBuilt = buildTitleEl(items[currentIndex], true);
-            prevBuilt.el.classList.add('is-outgoing');
-            currentTitleEl.replaceWith(prevBuilt.el);
-            outgoingTitleEl = prevBuilt.el;
-            prevChars = measureChars(prevBuilt.chars);
-            prevWidth = prevBuilt.el.offsetWidth;
+            if (currentChars.length > 0) {
+              currentTitleEl.classList.remove('is-incoming', 'is-current');
+              currentTitleEl.classList.add('is-outgoing');
+              outgoingTitleEl = currentTitleEl;
+              const prevW = currentWidth || outgoingTitleEl.offsetWidth || 1;
+              outgoingChars = currentChars.map(c => ({
+                el: c.el,
+                ratio: clamp(c.cx / prevW, 0, 1),
+                snap: c.state ? { ...c.state } : { tx: 0, scX: 1, scY: 1, op: 1, blur: 0 }
+              }));
+            } else {
+              const prevBuilt = buildTitleEl(items[currentIndex], true);
+              prevBuilt.el.classList.add('is-outgoing');
+              currentTitleEl.replaceWith(prevBuilt.el);
+              outgoingTitleEl = prevBuilt.el;
+              const prevW = prevBuilt.el.offsetWidth || 1;
+              outgoingChars = measureChars(prevBuilt.chars).map(c => ({
+                el: c.el,
+                ratio: clamp(c.cx / prevW, 0, 1),
+                snap: { tx: 0, scX: 1, scY: 1, op: 1, blur: 0 }
+              }));
+            }
           } else if (currentTitleEl) {
             currentTitleEl.remove();
             currentTitleEl = null;
           }
 
-          // Prepare incoming title split into characters (initially hidden)
+          // Prepare incoming title split into characters (hidden until canvas liquid-ink glyph hands off cleanly)
           const nextBuilt = buildTitleEl(items[nextIdx], true);
           nextBuilt.el.classList.add('is-incoming');
           nextBuilt.chars.forEach(ch => {
             ch.style.opacity = '0';
           });
           stageEl.insertBefore(nextBuilt.el, srEl);
-          const nextChars = measureChars(nextBuilt.chars);
+
+          // Measure exact CSS alphabetic baseline & per-character layout boxes (immune to ancestor transforms)
+          const baselineProbe = document.createElement('span');
+          baselineProbe.setAttribute('aria-hidden', 'true');
+          baselineProbe.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline;';
+          nextBuilt.el.appendChild(baselineProbe);
+          const baselineY = baselineProbe.offsetTop;
+          baselineProbe.remove();
+
+          const nextChars = nextBuilt.chars.map(el => ({
+            el,
+            left: el.offsetLeft,
+            right: el.offsetLeft + el.offsetWidth,
+            cx: el.offsetLeft + el.offsetWidth * 0.5,
+            state: { tx: 0, scX: 1, scY: 1, op: 0, blur: 0 }
+          }));
           const nextWidth = nextBuilt.el.offsetWidth;
+          const titleH = nextBuilt.el.offsetHeight;
           currentTitleEl = nextBuilt.el;
+          currentChars = nextChars;
+          currentWidth = nextWidth;
+          currentIndex = nextIdx;
+          srEl.textContent = items[nextIdx];
 
           // Snapshot layout geometry once (offset* is immune to ancestor CSS transforms like AOS zoom-in)
-          const computedFontSize = parseFloat(window.getComputedStyle(waveLine).fontSize) || 26;
-          const H = computedFontSize;
+          const csTitle = window.getComputedStyle(nextBuilt.el);
+          const H = parseFloat(csTitle.fontSize) || 26;
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
           const PAD_L = Math.ceil(H * 1.9);
           const PAD_R = Math.ceil(H * 2.2);
-          const PAD_Y = Math.ceil(H * 1.35);
+          const PAD_Y = Math.ceil(H * 1.45);
           const originCenterX = originEl.offsetLeft + originEl.offsetWidth * 0.5;
           const originCenterY = originEl.offsetTop + originEl.offsetHeight * 0.5;
           const stageLeft = stageEl.offsetLeft;
+          const titleOffsetTop = stageEl.offsetTop + nextBuilt.el.offsetTop;
           const targetW = Math.max(nextWidth, 60);
 
+          // Render pixel-exact isolated per-character glyph buffers (SLOT_PAD prevents neighbor bleed)
+          const SLOT_PAD = 8;
+          const offPadX = 10;
+          const offPadY = 12;
+          const offW = Math.ceil(targetW + nextChars.length * SLOT_PAD + offPadX * 2);
+          const offH = Math.ceil(titleH + offPadY * 2);
+          const fontSpec = `${csTitle.fontStyle} ${csTitle.fontWeight} ${csTitle.fontSize} ${csTitle.fontFamily}`;
+
+          const offCanvas = document.createElement('canvas');
+          offCanvas.width = Math.round(offW * dpr);
+          offCanvas.height = Math.round(offH * dpr);
+          const offCtx = offCanvas.getContext('2d');
+          offCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          offCtx.font = fontSpec;
+          offCtx.fillStyle = csTitle.color || '#0563bb';
+          offCtx.textBaseline = 'alphabetic';
+          offCtx.textAlign = 'left';
+
+          for (let i = 0; i < nextChars.length; i++) {
+            const c = nextChars[i];
+            const ch = c.el.textContent;
+            c.slotX = offPadX + c.left + i * SLOT_PAD;
+            c.isSpace = !ch || ch === '\u00A0';
+            if (!c.isSpace) {
+              offCtx.fillText(ch, c.slotX, offPadY + baselineY);
+            }
+          }
+
+          // Sea-cyan luminous shimmer copy of exact glyphs (blends letters seamlessly out of the wave crest)
+          const offFoamCanvas = document.createElement('canvas');
+          offFoamCanvas.width = offCanvas.width;
+          offFoamCanvas.height = offCanvas.height;
+          const foamCtx = offFoamCanvas.getContext('2d');
+          foamCtx.drawImage(offCanvas, 0, 0);
+          foamCtx.globalCompositeOperation = 'source-in';
+          foamCtx.fillStyle = '#4cb6f0';
+          foamCtx.fillRect(0, 0, offFoamCanvas.width, offFoamCanvas.height);
+
+          // Scan exact vertical ink bounds per character once so liquid-ink strips wrap only real glyph ink
+          const imgData = offCtx.getImageData(0, 0, offCanvas.width, offCanvas.height).data;
+          const imgW = offCanvas.width;
+          const imgH = offCanvas.height;
+          const scanY0 = clamp(Math.floor((offPadY + baselineY - H * 0.86) * dpr), 0, imgH - 1);
+          const scanY1 = clamp(Math.ceil((offPadY + baselineY + H * 0.24) * dpr), scanY0 + 1, imgH);
+
+          // Size main HiDPI canvas
           const canvasW = Math.ceil(stageLeft + targetW + PAD_L + PAD_R);
           const canvasH = Math.ceil(waveLine.offsetHeight + PAD_Y * 2);
-          const dpr = Math.min(window.devicePixelRatio || 1, 2);
-
           canvas.style.left = -PAD_L + 'px';
           canvas.style.top = -PAD_Y + 'px';
           canvas.style.width = canvasW + 'px';
@@ -359,14 +441,16 @@
           const ox = PAD_L + originCenterX;
           const oy = PAD_Y + originCenterY;
           const stageCanvasX = PAD_L + stageLeft;
+          const titleCanvasTop = PAD_Y + titleOffsetTop;
+          const offOriginCanvasY = titleCanvasTop - offPadY;
 
-          // Wave starts inside "I'm" and stops strictly at the last character of the new title
+          // Original wave timing: starts inside "I'm" and stops strictly at the last character of the new title
           const startX = originCenterX - stageLeft;
           const crestEndX = Math.max(targetW - H * 0.2, H * 2.2);
           const travelDist = crestEndX - startX;
           const crestDuration = clamp(620 + travelDist * 1.55, 780, 1420);
+          const shoreEdgeCanvasX = stageCanvasX + targetW + H * 0.25;
 
-          // Precompute exact crest arrival time (ms) for each incoming character center cx
           const findArrivalMs = (cx) => {
             if (cx <= startX) return WAVE_DELAY;
             if (cx >= crestEndX) return WAVE_DELAY + crestDuration;
@@ -381,22 +465,80 @@
             return WAVE_DELAY + (lo + hi) * 0.5 * crestDuration;
           };
 
-          nextChars.forEach(c => {
+          let lastCharEnd = 0;
+          for (let i = 0; i < nextChars.length; i++) {
+            const c = nextChars[i];
+            const charW = c.right - c.left;
             c.arriveMs = findArrivalMs(c.cx);
-          });
+            c.coalesceStartMs = c.arriveMs - 45;
+            c.coalesceDurMs = POUR_MS;
 
-          const lastNextEnd = nextChars.length ? nextChars[nextChars.length - 1].arriveMs - 55 + EMERGE_MS : 0;
-          const waveEndMs = WAVE_DELAY + crestDuration + WAVE_SETTLE_MS;
-          const fadeOutMs = waveEndMs;
-          const totalDuration = Math.max(PULSE_DURATION, waveEndMs, lastNextEnd) + 30;
-          const shoreEdgeCanvasX = stageCanvasX + targetW + H * 0.25;
+            if (c.isSpace || charW <= 0) continue;
 
-          const startTime = performance.now();
+            const x0Px = clamp(Math.floor((c.slotX - 2) * dpr), 0, imgW - 1);
+            const x1Px = clamp(Math.ceil((c.slotX + charW + 2) * dpr), x0Px + 1, imgW);
+            let minInkY = scanY1;
+            let maxInkY = scanY0;
+            for (let py = scanY0; py < scanY1; py++) {
+              const rowOff = py * imgW;
+              for (let px = x0Px; px < x1Px; px++) {
+                if (imgData[(rowOff + px) * 4 + 3] > 64) {
+                  if (py < minInkY) minInkY = py;
+                  if (py > maxInkY) maxInkY = py;
+                }
+              }
+            }
+            if (minInkY <= maxInkY) {
+              c.inkTopOff = Math.max(0, minInkY / dpr - 1);
+              c.inkBotOff = Math.min(offH, maxInkY / dpr + 1);
+            } else {
+              c.inkTopOff = offPadY + baselineY - H * 0.72;
+              c.inkBotOff = offPadY + baselineY + H * 0.14;
+            }
+            lastCharEnd = c.coalesceStartMs + POUR_MS;
+          }
 
-          const drawFrame = (now) => {
-            const elapsed = now - startTime;
+          const waveEndMs = Math.max(WAVE_DELAY + crestDuration + WAVE_SETTLE_MS, lastCharEnd);
+          const phaseDuration = Math.max(PULSE_DURATION, waveEndMs);
 
-            // 1. Origin "I'm" pulse: center "I'm" stays completely still while a bigger "I'm" expands outward and fades
+          activeWave = {
+            startTime: now,
+            H,
+            dpr,
+            targetW,
+            lastCharEnd,
+            lingerStartAt: now + lastCharEnd,
+            offCanvas,
+            offFoamCanvas,
+            offOriginCanvasY,
+            canvasW,
+            canvasH,
+            ox,
+            oy,
+            stageCanvasX,
+            shoreEdgeCanvasX,
+            startX,
+            travelDist,
+            crestDuration,
+            waveEndMs,
+            phaseDuration,
+            canvasCleared: false
+          };
+          nextWaveAt = now + phaseDuration + DWELL_MS;
+        };
+
+        const tick = (now) => {
+          if (!isHeroVisible || !isPageVisible) {
+            rafId = null;
+            return;
+          }
+
+          if (activeWave) {
+            const w = activeWave;
+            const elapsed = now - w.startTime;
+            const H = w.H;
+
+            // 1. Origin "I'm" pulse: stationary center "I'm", bigger translucent "I'm" expanding outward and fading
             const echoU = clamp(elapsed / PULSE_DURATION, 0, 1);
             if (echoU > 0 && echoU < 1) {
               const echoEase = 1 - Math.pow(1 - echoU, 2.15);
@@ -410,60 +552,67 @@
               clearOriginStyle();
             }
 
-            // 2. Outgoing characters calmly expand outward & blur away like sea water spreading onto a beach (no dancing)
-            if (outgoingTitleEl && prevChars.length > 0) {
-              for (let i = 0; i < prevChars.length; i++) {
-                const { el, cx } = prevChars[i];
-                const ratio = prevWidth > 0 ? clamp(cx / prevWidth, 0, 1) : 0;
-                const delayMs = ratio * 165;
-                const charDur = Math.max(fadeOutMs - delayMs, 420);
-                const cu = clamp((elapsed - delayMs) / charDur, 0, 1);
-                if (cu <= 0) {
-                  continue;
-                } else if (cu >= 1) {
+            // 2. Outgoing characters accelerate seamlessly from their gentle shoreline linger into full beach dissolve
+            if (outgoingTitleEl && outgoingChars.length > 0) {
+              for (let i = 0; i < outgoingChars.length; i++) {
+                const { el, ratio, snap } = outgoingChars[i];
+                const charDur = w.waveEndMs * (0.84 + 0.16 * ratio);
+                const cu = clamp(elapsed / charDur, 0, 1);
+                if (cu >= 1) {
                   el.style.opacity = '0';
                   el.style.filter = '';
                 } else {
-                  const ce = 1 - Math.pow(1 - cu, 1.9);
-                  const op = Math.pow(1 - cu, 1.8);
-                  const driftX = H * 0.82 * ce;
-                  const scX = 1 + 0.24 * ce;
-                  const scY = 1 + 0.14 * ce;
-                  const blurPx = Math.pow(cu, 0.85) * 6.5;
+                  const accel = cu * (0.35 + 0.65 * cu);
+                  const tx = snap.tx + (H * 0.92 - snap.tx) * accel;
+                  const scX = snap.scX + (1.26 - snap.scX) * accel;
+                  const scY = snap.scY + (1.15 - snap.scY) * accel;
+                  const blurPx = snap.blur + (6.8 - snap.blur) * Math.pow(cu, 0.92);
+                  const op = snap.op * Math.pow(1 - cu, 1.65);
                   el.style.opacity = op.toFixed(3);
-                  el.style.transform = `translate3d(${driftX.toFixed(2)}px, 0, 0) scale(${scX.toFixed(3)}, ${scY.toFixed(3)})`;
-                  el.style.filter = blurPx > 0.1 ? `blur(${blurPx.toFixed(2)}px)` : '';
+                  el.style.transform = `translate3d(${tx.toFixed(2)}px, 0, 0) scale(${scX.toFixed(3)}, ${scY.toFixed(3)})`;
+                  el.style.filter = blurPx > 0.08 ? `blur(${blurPx.toFixed(2)}px)` : '';
                 }
               }
             }
 
-            // 3. Canvas incoming sea wave
-            ctx.clearRect(0, 0, canvasW, canvasH);
+            // 3. Original live multi-line sea wave + letters flowing directly out of it
+            const u = clamp((elapsed - WAVE_DELAY) / w.crestDuration, 0, 1);
+            const settleU = clamp((elapsed - (WAVE_DELAY + w.crestDuration)) / WAVE_SETTLE_MS, 0, 1);
+            const waveX = w.startX + w.travelDist * easeWave(u);
+            const wx = w.stageCanvasX + waveX;
 
-            // 4. Travelling sea wave stopping & flattening cleanly right at the new title's last character
-            const u = clamp((elapsed - WAVE_DELAY) / crestDuration, 0, 1);
-            const settleU = clamp((elapsed - (WAVE_DELAY + crestDuration)) / WAVE_SETTLE_MS, 0, 1);
-            const waveX = startX + travelDist * easeWave(u);
-            const wx = stageCanvasX + waveX;
+            if (elapsed >= WAVE_DELAY && elapsed <= w.waveEndMs + 40) {
+              ctx.clearRect(0, 0, w.canvasW, w.canvasH);
+              w.canvasCleared = false;
 
-            if (elapsed >= WAVE_DELAY && settleU < 1) {
               const fadeIn = smoothstep(0, 0.12, u);
               const fadeOut = 1 - smoothstep(0.0, 1.0, settleU);
               const life = fadeIn * fadeOut;
               const ampScaleLife = Math.pow(fadeOut, 0.55);
               const wavePhase = u + settleU * 0.18;
+              const shoreAtten = (x) => 1 - smoothstep(w.shoreEdgeCanvasX - H * 1.05, w.shoreEdgeCanvasX, x);
 
-              if (life > 0.004) {
+              // Exact crest & undertow Y evaluators so each letter's ink flows directly out of the wave layers
+              const evalCrestY = (x) => {
+                const dx = x - wx + H * 0.06;
+                const e = packet(dx, H * 0.76, H * 3.2) * ampScaleLife * shoreAtten(x);
+                return w.oy + H * 0.28 - e * H * (0.74 + 0.15 * Math.sin(dx * 0.070 - wavePhase * 10.4));
+              };
+              const evalUndertowY = (x) => {
+                const dx = x - wx + H * 0.65;
+                const e = packet(dx, H * 0.92, H * 3.5) * ampScaleLife * shoreAtten(x);
+                return w.oy + H * 0.42 - e * H * (0.34 + 0.15 * Math.sin(dx * 0.060 - wavePhase * 8.6 + 1.3));
+              };
+
+              // 3a. Draw the original live sea wave (Layers A, B, C, D)
+              if (settleU < 1 && life > 0.004) {
                 const gradLeft = wx - H * 4.6;
-                const gradRight = Math.min(shoreEdgeCanvasX, wx + H * 1.65);
-                const spanLeft = Math.max(ox - 10, gradLeft);
-                const spanRight = Math.min(shoreEdgeCanvasX, wx + H * 1.65);
+                const gradRight = Math.min(w.shoreEdgeCanvasX, wx + H * 1.65);
+                const spanLeft = Math.max(w.ox - 10, gradLeft);
+                const spanRight = Math.min(w.shoreEdgeCanvasX, wx + H * 1.65);
                 const step = 3;
 
                 if (spanRight > spanLeft + 6 && gradRight > gradLeft + 6) {
-                  // Smooth shoreline taper so nothing extends past the new title's final character
-                  const shoreAtten = (x) => 1 - smoothstep(shoreEdgeCanvasX - H * 1.05, shoreEdgeCanvasX, x);
-
                   // Layer A: Soft translucent sea-swell ribbon fill
                   ctx.save();
                   ctx.beginPath();
@@ -472,22 +621,18 @@
                     const dx = x - wx;
                     const e = packet(dx + H * 0.12, H * 0.84, H * 3.0) * ampScaleLife * shoreAtten(x);
                     const undul = Math.sin(dx * 0.070 - wavePhase * 10.2) * 0.16;
-                    const yTop = oy + H * 0.26 - e * H * (0.72 + undul);
-                    const yBot = oy + H * 0.39 + e * H * (0.14 - undul * 0.35);
+                    const yTop = w.oy + H * 0.26 - e * H * (0.72 + undul);
+                    const yBot = w.oy + H * 0.39 + e * H * (0.14 - undul * 0.35);
                     pts.push({ x, yTop, yBot });
                   }
 
                   if (pts.length > 2) {
                     ctx.moveTo(pts[0].x, pts[0].yTop);
-                    for (let i = 1; i < pts.length; i++) {
-                      ctx.lineTo(pts[i].x, pts[i].yTop);
-                    }
-                    for (let i = pts.length - 1; i >= 0; i--) {
-                      ctx.lineTo(pts[i].x, pts[i].yBot);
-                    }
+                    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].yTop);
+                    for (let i = pts.length - 1; i >= 0; i--) ctx.lineTo(pts[i].x, pts[i].yBot);
                     ctx.closePath();
 
-                    const fillGrad = ctx.createLinearGradient(gradLeft, oy, gradRight, oy);
+                    const fillGrad = ctx.createLinearGradient(gradLeft, w.oy, gradRight, w.oy);
                     fillGrad.addColorStop(0, 'rgba(5, 99, 187, 0)');
                     fillGrad.addColorStop(0.38, `rgba(5, 99, 187, ${(0.068 * life).toFixed(3)})`);
                     fillGrad.addColorStop(0.72, `rgba(42, 154, 232, ${(0.125 * life).toFixed(3)})`);
@@ -506,7 +651,7 @@
                     for (let x = spanLeft; x <= spanRight; x += step) {
                       const dx = x - wx + dxShift;
                       const e = packet(dx, H * leadScale, H * trailScale) * ampScaleLife * shoreAtten(x);
-                      const y = oy + H * baseOffset - e * H * (ampScale + 0.15 * Math.sin(dx * freq - wavePhase * phaseSpeed + phaseOffset));
+                      const y = w.oy + H * baseOffset - e * H * (ampScale + 0.15 * Math.sin(dx * freq - wavePhase * phaseSpeed + phaseOffset));
                       if (!started) {
                         ctx.moveTo(x, y);
                         started = true;
@@ -514,7 +659,7 @@
                         ctx.lineTo(x, y);
                       }
                     }
-                    const grad = ctx.createLinearGradient(gradLeft, oy, gradRight, oy);
+                    const grad = ctx.createLinearGradient(gradLeft, w.oy, gradRight, w.oy);
                     stops.forEach(([pos, rgba]) => grad.addColorStop(pos, rgba));
                     ctx.strokeStyle = grad;
                     ctx.lineWidth = lineW;
@@ -563,41 +708,153 @@
                   );
                 }
               }
+
+              // 3b. Liquid wave-ink glyph condensation: each active letter's real pixels flow directly out of the wave
+              const N_STRIPS = 18;
+              const offDpr = w.dpr;
+              const offWpx = w.offCanvas.width;
+              const offHpx = w.offCanvas.height;
+
+              for (let i = 0; i < currentChars.length; i++) {
+                const c = currentChars[i];
+                if (c.isSpace) continue;
+                const s = (elapsed - c.coalesceStartMs) / c.coalesceDurMs;
+                if (s <= 0 || s >= 1) continue;
+
+                const canvasHandoff = 1 - smoothstep(0.82, 1.0, s);
+                if (canvasHandoff <= 0.005) continue;
+
+                const charW = c.right - c.left;
+                const padCrop = 2;
+                const sxCss = c.slotX - padCrop;
+                const swCss = charW + padCrop * 2;
+                const sxPx = clamp(sxCss * offDpr, 0, offWpx - 1);
+                const swPx = clamp(swCss * offDpr, 1, offWpx - sxPx);
+
+                const topOff = c.inkTopOff;
+                const spanOff = Math.max(2, c.inkBotOff - topOff);
+                const stripH = spanOff / N_STRIPS;
+                const charMidY = w.offOriginCanvasY + topOff + spanOff * 0.5;
+                const charCanvasX = w.stageCanvasX + c.cx;
+                const anchorX = w.stageCanvasX + c.left + charW * 0.55;
+                const yTopWave = evalCrestY(charCanvasX);
+                const yBotWave = evalUndertowY(charCanvasX);
+
+                for (let j = 0; j < N_STRIPS; j++) {
+                  const normY = (j + 0.5) / N_STRIPS;
+                  const syCss = topOff + j * stripH;
+                  const syPx = clamp(syCss * offDpr, 0, offHpx - 1);
+                  const shPx = clamp((stripH + 0.45) * offDpr, 1, offHpx - syPx);
+
+                  const stripS = clamp(s * 1.22 - normY * 0.11, 0, 1);
+                  if (stripS <= 0.005) continue;
+
+                  const e = 1 - Math.pow(1 - stripS, 2.55);
+                  const yWaveHere = yTopWave * (1 - normY) + yBotWave * normY;
+                  const yRest = w.offOriginCanvasY + syCss;
+
+                  // Continuous liquid strips stream out horizontally from the wave's exact height and condense into crisp ink
+                  const compY = 0.80 + 0.20 * e;
+                  const yCompressed = charMidY + (yRest - charMidY) * compY;
+                  const rawDy = clamp(yWaveHere - (yRest + stripH * 0.5), -H * 0.52, H * 0.52);
+                  const dy = rawDy * (1 - e) * 0.72;
+                  const dx = -H * 0.62 * (1 - e);
+                  const stretchX = 1 + 1.28 * Math.pow(1 - e, 1.32);
+
+                  const dstW = swCss * stretchX;
+                  const dstX = anchorX - (charW * 0.55 + padCrop) * stretchX + dx;
+                  const dstH = stripH * compY + 0.65;
+                  const dstY = yCompressed + dy;
+
+                  const inkAlpha = smoothstep(0.04, 0.58, stripS) * canvasHandoff;
+                  if (inkAlpha > 0.01) {
+                    ctx.globalAlpha = inkAlpha;
+                    ctx.drawImage(w.offCanvas, sxPx, syPx, swPx, shPx, dstX, dstY, dstW, dstH);
+                  }
+
+                  const foamAlpha = Math.sin(stripS * Math.PI) * 0.54 * canvasHandoff;
+                  if (foamAlpha > 0.01) {
+                    ctx.globalAlpha = foamAlpha;
+                    ctx.drawImage(w.offFoamCanvas, sxPx, syPx, swPx, shPx, dstX, dstY, dstW, dstH);
+                  }
+                }
+              }
+              ctx.globalAlpha = 1;
+            } else if (!w.canvasCleared) {
+              ctx.clearRect(0, 0, w.canvasW, w.canvasH);
+              w.canvasCleared = true;
             }
 
-            // 5. Incoming characters gliding smoothly out from "I'm" inside the wave (poised, calm settle)
-            for (let i = 0; i < nextChars.length; i++) {
-              const { el, arriveMs } = nextChars[i];
-              const s = clamp((elapsed - (arriveMs - 55)) / EMERGE_MS, 0, 1);
-              if (s <= 0) {
-                el.style.opacity = '0';
-              } else if (s >= 1) {
-                el.style.opacity = '1';
-                el.style.transform = '';
-                el.style.filter = '';
+            // 4. Seamless handoff to crisp DOM span; once the last character is written, gently begin shoreline dissolve
+            const lingerSpan = Math.max(DWELL_MS, (w.phaseDuration - w.lastCharEnd) + DWELL_MS);
+            for (let i = 0; i < currentChars.length; i++) {
+              const c = currentChars[i];
+              if (c.isSpace) continue;
+
+              const s = clamp((elapsed - c.coalesceStartMs) / c.coalesceDurMs, 0, 1);
+              if (s <= 0.82) {
+                if (c.state.op !== 0) {
+                  c.el.style.opacity = '0';
+                  c.state = { tx: 0, scX: 1, scY: 1, op: 0, blur: 0 };
+                }
+              } else if (s < 1) {
+                const handoffOp = smoothstep(0.82, 1.0, s);
+                c.el.style.opacity = handoffOp.toFixed(3);
+                c.el.style.transform = '';
+                c.el.style.filter = '';
+                c.state = { tx: 0, scX: 1, scY: 1, op: handoffOp, blur: 0 };
+              } else if (now < w.lingerStartAt) {
+                // Hold crisp while the wave finishes writing the remaining characters
+                if (c.state.op !== 1 || c.state.tx !== 0 || c.state.blur !== 0) {
+                  c.el.style.opacity = '1';
+                  c.el.style.transform = '';
+                  c.el.style.filter = '';
+                  c.state = { tx: 0, scX: 1, scY: 1, op: 1, blur: 0 };
+                }
               } else {
-                const e = 1 - Math.pow(1 - s, 2.35);
-                const tx = -H * 0.58 * (1 - e);
-                const ty = -H * 0.18 * Math.sin(s * Math.PI) * Math.pow(1 - s, 1.3);
-                const sc = 0.96 + 0.04 * e;
-                const op = Math.min(1, Math.pow(s, 0.95) * 1.08);
-                el.style.opacity = op.toFixed(3);
-                el.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${sc.toFixed(3)})`;
-                const blurPx = (1 - e) * 2.6;
-                el.style.filter = blurPx > 0.12 ? `blur(${blurPx.toFixed(2)}px)` : '';
+                // Immediately begin gentle continuous shoreline linger-dissolve once the last character is written
+                const dt = Math.max(0, now - w.lingerStartAt);
+                const lu = clamp(dt / lingerSpan, 0, 1);
+                const l = Math.pow(lu, 1.35);
+                const tx = H * 0.22 * l;
+                const scX = 1 + 0.055 * l;
+                const scY = 1 + 0.032 * l;
+                const op = 1 - 0.24 * l;
+                const blurPx = 0.78 * l;
+                c.el.style.opacity = op.toFixed(3);
+                c.el.style.transform = `translate3d(${tx.toFixed(2)}px, 0, 0) scale(${scX.toFixed(3)}, ${scY.toFixed(3)})`;
+                c.el.style.filter = blurPx > 0.06 ? `blur(${blurPx.toFixed(2)}px)` : '';
+                c.state = { tx, scX, scY, op, blur: blurPx };
               }
             }
 
-            if (elapsed < totalDuration) {
-              rafId = requestAnimationFrame(drawFrame);
-            } else {
-              rafId = null;
-              settleTitleClean(nextBuilt.el, nextIdx);
-              scheduleNext(DWELL_MS);
+            // Retire outgoing title cleanly once the wave phase finishes
+            if (elapsed >= w.phaseDuration) {
+              if (outgoingTitleEl) {
+                if (outgoingTitleEl.parentNode) outgoingTitleEl.remove();
+                outgoingTitleEl = null;
+                outgoingChars = [];
+              }
+              if (currentTitleEl && currentTitleEl.classList.contains('is-incoming')) {
+                currentTitleEl.classList.remove('is-incoming');
+                currentTitleEl.classList.add('is-current');
+              }
             }
-          };
 
-          rafId = requestAnimationFrame(drawFrame);
+            // Launch next wave smoothly after 2-second living linger
+            if (now >= nextWaveAt) {
+              const nextIdx = (currentIndex + 1) % items.length;
+              startWaveCycle(nextIdx, false, now);
+            }
+          }
+
+          rafId = requestAnimationFrame(tick);
+        };
+
+        const ensureLoopRunning = () => {
+          if (!rafId && isHeroVisible && isPageVisible) {
+            rafId = requestAnimationFrame(tick);
+          }
         };
 
         const pauseAndSettle = () => {
@@ -605,18 +862,25 @@
           if (rafId) {
             cancelAnimationFrame(rafId);
             rafId = null;
-            // Cleanly settle onto whichever title was incoming
-            const targetIdx = outgoingTitleEl ? (currentIndex + 1) % items.length : currentIndex;
-            settleTitleClean(currentTitleEl, targetIdx);
           }
+          activeWave = null;
+          resetToCleanRest(currentIndex);
         };
 
         const resumeWaves = () => {
-          if (!hasStarted || !isHeroVisible || !isPageVisible || isAnimating) return;
+          if (!hasStarted || !isHeroVisible || !isPageVisible || rafId) return;
+          clearTimeout(dwellTimer);
           if (currentTitleEl && currentTitleEl.style.opacity === '0') {
-            dwellTimer = setTimeout(() => runWaveTransition(0, true), 380);
+            dwellTimer = setTimeout(() => {
+              startWaveCycle(0, true, performance.now());
+              ensureLoopRunning();
+            }, 380);
           } else {
-            scheduleNext(1400);
+            dwellTimer = setTimeout(() => {
+              const nextIdx = (currentIndex + 1) % items.length;
+              startWaveCycle(nextIdx, false, performance.now());
+              ensureLoopRunning();
+            }, 900);
           }
         };
 
@@ -660,7 +924,9 @@
           const fontsReady = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
           fontsReady.then(() => {
             dwellTimer = setTimeout(() => {
-              runWaveTransition(0, true);
+              if (!isHeroVisible || !isPageVisible) return;
+              startWaveCycle(0, true, performance.now());
+              ensureLoopRunning();
             }, 380);
           });
         };
