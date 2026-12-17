@@ -257,7 +257,7 @@
         isAnimating = false;
       };
 
-      const DWELL_MS = 4000;
+      const DWELL_MS = 2000;
 
       // Reduced-motion gentle crossfade fallback
       if (reducedMotion) {
