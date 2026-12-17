@@ -150,6 +150,14 @@
       srEl.textContent = items[0];
       stageEl.appendChild(srEl);
 
+      // Invisible sizer for the longest phrase so "I'm" never shifts on centered mobile/tablet viewports
+      const longestItem = items.reduce((a, b) => (b.length > a.length ? b : a), items[0]);
+      const sizerEl = document.createElement('span');
+      sizerEl.className = 'wave-title wave-sizer';
+      sizerEl.setAttribute('aria-hidden', 'true');
+      sizerEl.textContent = longestItem;
+      stageEl.appendChild(sizerEl);
+
       // Wrap "I'm" with an expanding echo copy of itself (no geometric circles)
       const originLabel = originEl.textContent;
       originEl.textContent = '';
@@ -225,14 +233,6 @@
         ctx.clearRect(0, 0, canvas.width, canvas.height);
       };
 
-      const setMobileStageWidth = (targetEl) => {
-        if (window.innerWidth <= 992 && targetEl) {
-          stageEl.style.width = Math.ceil(targetEl.offsetWidth) + 'px';
-        } else {
-          stageEl.style.width = '';
-        }
-      };
-
       const settleTitleClean = (titleEl, index) => {
         if (outgoingTitleEl && outgoingTitleEl.parentNode) {
           outgoingTitleEl.remove();
@@ -252,7 +252,6 @@
         currentTitleEl = cleanEl;
         currentIndex = index;
         srEl.textContent = items[index];
-        setMobileStageWidth(currentTitleEl);
         clearOriginStyle();
         clearCanvas();
         isAnimating = false;
@@ -286,7 +285,6 @@
           }, DWELL_MS);
         };
         window.addEventListener('load', () => {
-          setMobileStageWidth(currentTitleEl);
           cycleReduced();
         });
       } else {
@@ -334,8 +332,6 @@
           const nextChars = measureChars(nextBuilt.chars);
           const nextWidth = nextBuilt.el.offsetWidth;
           currentTitleEl = nextBuilt.el;
-
-          setMobileStageWidth(nextBuilt.el);
 
           // Snapshot layout geometry once (offset* is immune to ancestor CSS transforms like AOS zoom-in)
           const computedFontSize = parseFloat(window.getComputedStyle(waveLine).fontSize) || 26;
@@ -650,17 +646,6 @@
           } else {
             resumeWaves();
           }
-        });
-
-        // Keep mobile stage width accurate on resize
-        let resizeTimer = null;
-        window.addEventListener('resize', () => {
-          clearTimeout(resizeTimer);
-          resizeTimer = setTimeout(() => {
-            if (!isAnimating && currentTitleEl) {
-              setMobileStageWidth(currentTitleEl);
-            }
-          }, 150);
         });
 
         // Hide initial title behind preloader so the opening wave washes it out smoothly on reveal
